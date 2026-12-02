@@ -654,6 +654,7 @@ function LabScene() {
             antialias: false,
             alpha: false,
             powerPreference: "high-performance",
+            transmissionResolutionScale: 0.5,
           }}
           performance={{ min: 0.55 }}
         >
