@@ -9,7 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
+import { addAfterEffect, Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { Environment } from "@react-three/drei";
 import { useRouter } from "next/navigation";
 import * as THREE from "three";
@@ -145,7 +145,8 @@ function SciFiLabModel({
   model: THREE.Group;
   onReady: () => void;
 }) {
-  const { gl, invalidate, scene } = useThree();
+  const gl = useThree((state) => state.gl);
+  const invalidate = useThree((state) => state.invalidate);
 
   useLayoutEffect(() => {
     model.traverse((object) => {
@@ -235,23 +236,17 @@ function SciFiLabModel({
       });
     });
 
-    const previousOnAfterRender = scene.onAfterRender;
-    const onFirstDraw: typeof scene.onAfterRender = (...args) => {
-      previousOnAfterRender.apply(scene, args);
-      if (gl.info.render.triangles > 0) {
-        scene.onAfterRender = previousOnAfterRender;
+    const frameBeforeModel = gl.info.render.frame;
+    const unsubscribe = addAfterEffect(() => {
+      if (gl.info.render.frame !== frameBeforeModel && gl.info.render.triangles > 0) {
+        unsubscribe();
         onReady();
       }
-    };
+    });
 
-    scene.onAfterRender = onFirstDraw;
     invalidate();
-    return () => {
-      if (scene.onAfterRender === onFirstDraw) {
-        scene.onAfterRender = previousOnAfterRender;
-      }
-    };
-  }, [gl, invalidate, model, onReady, scene]);
+    return unsubscribe;
+  }, [gl, invalidate, model, onReady]);
 
   return (
     <group rotation={[0, MODEL_ROTATION_Y, 0]} scale={MODEL_SCALE}>
