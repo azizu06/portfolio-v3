@@ -1,8 +1,19 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Camera, Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
-import type { OGLRenderingContext } from "ogl";
+import { Camera, Plane, Renderer, Transform, type OGLRenderingContext } from "ogl";
+import {
+  createPhotoTexture,
+  createTextTexture,
+  lerp,
+  Media,
+  type GalleryLabel,
+  type GalleryPhoto,
+  type PointerPosition,
+  type ScreenSize,
+  type ScrollState,
+  type ViewportSize,
+} from "./circular-gallery-media";
 import styles from "./CircularGallery.module.css";
 
 type GalleryItem = {
@@ -21,473 +32,6 @@ type CircularGalleryProps = {
   touchSensitivity?: number;
   desktopSensitivity?: number;
 };
-
-type ScreenSize = {
-  width: number;
-  height: number;
-};
-
-type ViewportSize = {
-  width: number;
-  height: number;
-};
-
-type ScrollState = {
-  ease: number;
-  current: number;
-  target: number;
-  last: number;
-  position?: number;
-};
-
-type PointerPosition = {
-  x: number;
-  y: number;
-} | null;
-
-function debounce<T extends (...args: never[]) => void>(func: T, wait: number) {
-  let timeout: number | undefined;
-
-  return (...args: Parameters<T>) => {
-    if (timeout) {
-      window.clearTimeout(timeout);
-    }
-    timeout = window.setTimeout(() => func(...args), wait);
-  };
-}
-
-function lerp(p1: number, p2: number, t: number) {
-  return p1 + (p2 - p1) * t;
-}
-
-function getGalleryCardMetrics(screen: ScreenSize, viewport: ViewportSize) {
-  if (screen.width < 640) {
-    const width = viewport.width * 0.76;
-    return {
-      width,
-      height: Math.min(viewport.height * 0.64, width * 1.28),
-      gap: viewport.width * 0.08,
-      titleOffset: 0.72,
-    };
-  }
-
-  if (screen.width < 1024) {
-    const width = viewport.width * 0.64;
-    return {
-      width,
-      height: Math.min(viewport.height * 0.58, width * 0.86),
-      gap: viewport.width * 0.1,
-      titleOffset: 0.82,
-    };
-  }
-
-  const scale = screen.height / 1500;
-
-  return {
-    width: (viewport.width * (1480 * scale)) / screen.width,
-    height: (viewport.height * (1040 * scale)) / screen.height,
-    gap: 0.72,
-    titleOffset: 0.94,
-  };
-}
-
-function createTextTexture(
-  gl: OGLRenderingContext,
-  text: string,
-  font = "600 30px Geist, sans-serif",
-  color = "#ffffff",
-) {
-  const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d");
-
-  if (!context) {
-    throw new Error("Could not create gallery text canvas context.");
-  }
-
-  context.font = font;
-  const metrics = context.measureText(text);
-  const textWidth = Math.ceil(metrics.width);
-  const fontSize = Number.parseInt(font.match(/(\d+)px/)?.[1] ?? "30", 10);
-  const textHeight = Math.ceil(fontSize * 1.45);
-
-  canvas.width = textWidth + 20;
-  canvas.height = textHeight + 20;
-  context.font = font;
-  context.fillStyle = color;
-  context.shadowColor = "transparent";
-  context.shadowBlur = 0;
-  context.textBaseline = "middle";
-  context.textAlign = "center";
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillText(text, canvas.width / 2, canvas.height / 2);
-
-  const texture = new Texture(gl, { generateMipmaps: false });
-  texture.image = canvas;
-
-  return { texture, width: canvas.width, height: canvas.height };
-}
-
-class Title {
-  private gl: OGLRenderingContext;
-  private scene: Transform;
-  private text: string;
-  private textColor: string;
-  private font: string;
-
-  mesh!: Mesh;
-  program!: Program;
-
-  constructor({
-    gl,
-    scene,
-    text,
-    textColor = "#ffffff",
-    font = "600 30px Geist, sans-serif",
-  }: {
-    gl: OGLRenderingContext;
-    scene: Transform;
-    text: string;
-    textColor?: string;
-    font?: string;
-  }) {
-    this.gl = gl;
-    this.scene = scene;
-    this.text = text;
-    this.textColor = textColor;
-    this.font = font;
-    this.createMesh();
-  }
-
-  createMesh() {
-    const { texture, width, height } = createTextTexture(
-      this.gl,
-      this.text,
-      this.font,
-      this.textColor,
-    );
-    const geometry = new Plane(this.gl);
-    this.program = new Program(this.gl, {
-      vertex: `
-        attribute vec3 position;
-        attribute vec2 uv;
-        uniform mat4 modelViewMatrix;
-        uniform mat4 projectionMatrix;
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragment: `
-        precision highp float;
-        uniform sampler2D tMap;
-        varying vec2 vUv;
-        void main() {
-          vec4 mask = texture2D(tMap, vUv);
-          if (mask.a < 0.1) discard;
-          gl_FragColor = vec4(vec3(1.0), mask.a);
-        }
-      `,
-      uniforms: { tMap: { value: texture } },
-      transparent: true,
-    });
-
-    this.mesh = new Mesh(this.gl, { geometry, program: this.program });
-    const aspect = width / height;
-    const textSize = Number.parseInt(this.font.match(/(\d+)px/)?.[1] ?? "144", 10);
-    const textHeight = Math.max(0.8, (textSize / 144) * 1.18);
-    const textWidth = textHeight * aspect;
-
-    this.mesh.scale.set(textWidth, textHeight, 1);
-    this.mesh.position.z = 0.03;
-    this.mesh.setParent(this.scene);
-  }
-
-  update({
-    x,
-    y,
-    cardHeight,
-    rotation,
-    titleOffset,
-    renderOrder,
-  }: {
-    x: number;
-    y: number;
-    cardHeight: number;
-    rotation: number;
-    titleOffset: number;
-    renderOrder: number;
-  }) {
-    this.mesh.position.x = x;
-    this.mesh.position.y = y - cardHeight / 2 - titleOffset;
-    this.mesh.rotation.z = rotation;
-    this.mesh.renderOrder = renderOrder + 1;
-  }
-}
-
-class Media {
-  private geometry: Plane;
-  private gl: OGLRenderingContext;
-  private image: string;
-  private index: number;
-  private length: number;
-  private scene: Transform;
-  private screen: ScreenSize;
-  private text: string;
-  private viewport: ViewportSize;
-  private bend: number;
-  private textColor: string;
-  private borderRadius: number;
-  private font: string;
-  private title?: Title;
-  private extra = 0;
-  private x = 0;
-  private width = 0;
-  private widthTotal = 0;
-  private baseScaleX = 1;
-  private baseScaleY = 1;
-  private hoverScale = 1;
-  private titleOffset = 0.94;
-
-  plane!: Mesh;
-  program!: Program;
-
-  get snapWidth() {
-    return this.width;
-  }
-
-  constructor({
-    geometry,
-    gl,
-    image,
-    index,
-    length,
-    scene,
-    screen,
-    text,
-    viewport,
-    bend,
-    textColor,
-    borderRadius = 0,
-    font,
-  }: {
-    geometry: Plane;
-    gl: OGLRenderingContext;
-    image: string;
-    index: number;
-    length: number;
-    scene: Transform;
-    screen: ScreenSize;
-    text: string;
-    viewport: ViewportSize;
-    bend: number;
-    textColor: string;
-    borderRadius?: number;
-    font: string;
-  }) {
-    this.geometry = geometry;
-    this.gl = gl;
-    this.image = image;
-    this.index = index;
-    this.length = length;
-    this.scene = scene;
-    this.screen = screen;
-    this.text = text;
-    this.viewport = viewport;
-    this.bend = bend;
-    this.textColor = textColor;
-    this.borderRadius = borderRadius;
-    this.font = font;
-    this.createShader();
-    this.createMesh();
-    this.createTitle();
-    this.onResize();
-  }
-
-  createShader() {
-    const texture = new Texture(this.gl, { generateMipmaps: true });
-
-    this.program = new Program(this.gl, {
-      depthTest: false,
-      depthWrite: false,
-      vertex: `
-        precision highp float;
-        attribute vec3 position;
-        attribute vec2 uv;
-        uniform mat4 modelViewMatrix;
-        uniform mat4 projectionMatrix;
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragment: `
-        precision highp float;
-        uniform vec2 uImageSizes;
-        uniform vec2 uPlaneSizes;
-        uniform sampler2D tMap;
-        uniform float uBorderRadius;
-        varying vec2 vUv;
-
-        float roundedBoxSDF(vec2 p, vec2 b, float r) {
-          vec2 d = abs(p) - b;
-          return length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - r;
-        }
-
-        void main() {
-          vec2 ratio = vec2(
-            min((uPlaneSizes.x / uPlaneSizes.y) / (uImageSizes.x / uImageSizes.y), 1.0),
-            min((uPlaneSizes.y / uPlaneSizes.x) / (uImageSizes.y / uImageSizes.x), 1.0)
-          );
-          vec2 uv = vec2(
-            vUv.x * ratio.x + (1.0 - ratio.x) * 0.5,
-            vUv.y * ratio.y + (1.0 - ratio.y) * 0.5
-          );
-          vec4 color = texture2D(tMap, uv);
-          float d = roundedBoxSDF(vUv - 0.5, vec2(0.5 - uBorderRadius), uBorderRadius);
-          float alpha = 1.0 - smoothstep(-0.002, 0.002, d);
-          gl_FragColor = vec4(color.rgb, alpha);
-        }
-      `,
-      uniforms: {
-        tMap: { value: texture },
-        uPlaneSizes: { value: [0, 0] },
-        uImageSizes: { value: [1, 1] },
-        uBorderRadius: { value: this.borderRadius },
-      },
-      transparent: true,
-    });
-
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.src = this.image;
-    img.onload = () => {
-      texture.image = img;
-      this.program.uniforms.uImageSizes.value = [
-        img.naturalWidth,
-        img.naturalHeight,
-      ];
-    };
-  }
-
-  createMesh() {
-    this.plane = new Mesh(this.gl, {
-      geometry: this.geometry,
-      program: this.program,
-    });
-    this.plane.setParent(this.scene);
-  }
-
-  createTitle() {
-    this.title = new Title({
-      gl: this.gl,
-      scene: this.scene,
-      text: this.text,
-      textColor: this.textColor,
-      font: this.font,
-    });
-  }
-
-  update(
-    scroll: ScrollState,
-    direction: "left" | "right",
-    pointer: PointerPosition,
-  ) {
-    this.plane.position.x = this.x - scroll.current - this.extra;
-
-    const x = this.plane.position.x;
-    const halfWidth = this.viewport.width / 2;
-
-    if (this.bend === 0) {
-      this.plane.position.y = 0;
-      this.plane.rotation.z = 0;
-    } else {
-      const bend = Math.abs(this.bend);
-      const radius = (halfWidth * halfWidth + bend * bend) / (2 * bend);
-      const effectiveX = Math.min(Math.abs(x), halfWidth);
-      const arc = radius - Math.sqrt(radius * radius - effectiveX * effectiveX);
-
-      this.plane.position.y = this.bend > 0 ? -arc : arc;
-      this.plane.rotation.z =
-        (this.bend > 0 ? -1 : 1) *
-        Math.sign(x) *
-        Math.asin(effectiveX / radius);
-    }
-
-    const isHovered = this.containsPointer(pointer);
-    const targetScale = isHovered ? 1.055 : 1;
-    this.hoverScale = lerp(this.hoverScale, targetScale, 0.12);
-    const centerProminence = Math.max(
-      0,
-      10000 - Math.round(Math.abs(this.plane.position.x) * 1000),
-    );
-    this.plane.renderOrder = centerProminence;
-    this.plane.scale.set(
-      this.baseScaleX * this.hoverScale,
-      this.baseScaleY * this.hoverScale,
-      1,
-    );
-    this.title?.update({
-      x: this.plane.position.x,
-      y: this.plane.position.y,
-      cardHeight: this.baseScaleY * this.hoverScale,
-      rotation: this.plane.rotation.z,
-      titleOffset: this.titleOffset,
-      renderOrder: centerProminence,
-    });
-
-    const planeOffset = this.plane.scale.x / 2;
-    const viewportOffset = this.viewport.width / 2;
-    const isBefore = this.plane.position.x + planeOffset < -viewportOffset;
-    const isAfter = this.plane.position.x - planeOffset > viewportOffset;
-
-    if (direction === "right" && isBefore) {
-      this.extra -= this.widthTotal;
-    }
-
-    if (direction === "left" && isAfter) {
-      this.extra += this.widthTotal;
-    }
-  }
-
-  containsPointer(pointer: PointerPosition) {
-    if (!pointer) return false;
-
-    const halfWidth = this.baseScaleX / 2;
-    const halfHeight = this.baseScaleY / 2;
-
-    return (
-      pointer.x >= this.plane.position.x - halfWidth &&
-      pointer.x <= this.plane.position.x + halfWidth &&
-      pointer.y >= this.plane.position.y - halfHeight &&
-      pointer.y <= this.plane.position.y + halfHeight
-    );
-  }
-
-  onResize({ screen, viewport }: { screen?: ScreenSize; viewport?: ViewportSize } = {}) {
-    if (screen) this.screen = screen;
-    if (viewport) this.viewport = viewport;
-
-    const metrics = getGalleryCardMetrics(this.screen, this.viewport);
-
-    this.baseScaleX = metrics.width;
-    this.baseScaleY = metrics.height;
-    this.titleOffset = metrics.titleOffset;
-    this.plane.scale.set(
-      this.baseScaleX * this.hoverScale,
-      this.baseScaleY * this.hoverScale,
-      1,
-    );
-    this.plane.program.uniforms.uPlaneSizes.value = [
-      this.baseScaleX,
-      this.baseScaleY,
-    ];
-    this.width = this.baseScaleX + metrics.gap;
-    this.widthTotal = this.width * this.length;
-    this.x = this.width * this.index;
-  }
-}
 
 class CircularGalleryApp {
   private container: HTMLDivElement;
@@ -512,7 +56,9 @@ class CircularGalleryApp {
   private isDown = false;
   private start = 0;
   private pointer: PointerPosition = null;
-  private onCheckDebounce: () => void;
+  private snapTimeout = 0;
+  private isOnscreen = false;
+  private viewportObserver: IntersectionObserver;
 
   constructor(
     container: HTMLDivElement,
@@ -538,7 +84,6 @@ class CircularGalleryApp {
     this.touchSensitivity = touchSensitivity;
     this.desktopSensitivity = desktopSensitivity;
     this.scroll = { ease: scrollEase, current: 0, target: 0, last: 0 };
-    this.onCheckDebounce = debounce(this.onCheck.bind(this), 200);
 
     this.createRenderer();
     this.createCamera();
@@ -547,8 +92,12 @@ class CircularGalleryApp {
     this.createGeometry();
     this.createMedias();
     this.setInitialScrollPosition();
-    this.update();
     this.addEventListeners();
+    this.viewportObserver = new IntersectionObserver(([entry]) => {
+      this.isOnscreen = entry.isIntersecting;
+      this.syncRendering();
+    });
+    this.viewportObserver.observe(container);
   }
 
   createRenderer() {
@@ -573,10 +122,7 @@ class CircularGalleryApp {
   }
 
   createGeometry() {
-    this.planeGeometry = new Plane(this.gl, {
-      heightSegments: 50,
-      widthSegments: 100,
-    });
+    this.planeGeometry = new Plane(this.gl);
   }
 
   createMedias() {
@@ -586,25 +132,32 @@ class CircularGalleryApp {
       { image: "/assets/about-gallery/about-03.webp", text: "Hackathons" },
     ];
     const galleryItems = this.items?.length ? this.items : fallbackItems;
-    const mediasImages = galleryItems.concat(galleryItems);
+    const photos = new Map<string, GalleryPhoto>();
+    const labels = new Map<string, GalleryLabel>();
+    const cards = galleryItems.map(({ image, text }) => {
+      const photo = photos.get(image) ?? createPhotoTexture(this.gl, image);
+      const label = labels.get(text) ?? createTextTexture(this.gl, text, this.font, this.textColor);
+      photos.set(image, photo);
+      labels.set(text, label);
+      return { photo, label };
+    });
+    const wrappedCards = cards.concat(cards);
 
-    this.medias = mediasImages.map(
-      (data, index) =>
-        new Media({
-          geometry: this.planeGeometry,
-          gl: this.gl,
-          image: data.image,
-          index,
-          length: mediasImages.length,
-          scene: this.scene,
-          screen: this.screen,
-          text: data.text,
-          viewport: this.viewport,
-          bend: this.bend,
-          textColor: this.textColor,
-          borderRadius: this.borderRadius,
-          font: this.font,
-        }),
+    this.medias = wrappedCards.map(({ photo, label }, index) =>
+      new Media({
+        geometry: this.planeGeometry,
+        gl: this.gl,
+        photo,
+        label,
+        index,
+        length: wrappedCards.length,
+        scene: this.scene,
+        screen: this.screen,
+        viewport: this.viewport,
+        bend: this.bend,
+        borderRadius: this.borderRadius,
+        font: this.font,
+      }),
     );
   }
 
@@ -670,7 +223,8 @@ class CircularGalleryApp {
       (delta > 0 ? this.scrollSpeed : -this.scrollSpeed) *
       0.2 *
       this.desktopSensitivity;
-    this.onCheckDebounce();
+    window.clearTimeout(this.snapTimeout);
+    this.snapTimeout = window.setTimeout(() => this.onCheck(), 200);
   };
 
   onCheck() {
@@ -717,8 +271,18 @@ class CircularGalleryApp {
     this.raf = window.requestAnimationFrame(this.update);
   };
 
+  syncRendering = () => {
+    if (this.isOnscreen && !document.hidden) {
+      if (!this.raf) this.raf = window.requestAnimationFrame(this.update);
+    } else {
+      window.cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+  };
+
   addEventListeners() {
     window.addEventListener("resize", this.onResize);
+    document.addEventListener("visibilitychange", this.syncRendering);
     this.container.addEventListener("wheel", this.onWheel, { passive: true });
     this.container.addEventListener("mousedown", this.onTouchDown);
     this.container.addEventListener("mousemove", this.onTouchMove);
@@ -731,10 +295,15 @@ class CircularGalleryApp {
       passive: true,
     });
     this.container.addEventListener("touchend", this.onTouchUp);
+    this.container.addEventListener("touchcancel", this.onTouchUp);
   }
 
   destroy() {
-    window.cancelAnimationFrame(this.raf);
+    this.viewportObserver.disconnect();
+    this.isOnscreen = false;
+    this.syncRendering();
+    window.clearTimeout(this.snapTimeout);
+    document.removeEventListener("visibilitychange", this.syncRendering);
     window.removeEventListener("resize", this.onResize);
     this.container.removeEventListener("wheel", this.onWheel);
     this.container.removeEventListener("mousedown", this.onTouchDown);
@@ -744,6 +313,7 @@ class CircularGalleryApp {
     this.container.removeEventListener("touchstart", this.onTouchDown);
     this.container.removeEventListener("touchmove", this.onTouchMove);
     this.container.removeEventListener("touchend", this.onTouchUp);
+    this.container.removeEventListener("touchcancel", this.onTouchUp);
 
     if (this.gl.canvas.parentNode) {
       this.gl.canvas.parentNode.removeChild(this.gl.canvas);
@@ -767,21 +337,34 @@ export default function CircularGallery({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
 
-    const app = new CircularGalleryApp(containerRef.current, {
-      items,
-      bend,
-      textColor,
-      borderRadius,
-      font,
-      scrollSpeed,
-      scrollEase,
-      touchSensitivity,
-      desktopSensitivity,
-    });
+    let app: CircularGalleryApp | undefined;
+    let disposed = false;
+    const nearViewport = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || disposed || app) return;
 
-    return () => app.destroy();
+      nearViewport.disconnect();
+      app = new CircularGalleryApp(container, {
+        items,
+        bend,
+        textColor,
+        borderRadius,
+        font,
+        scrollSpeed,
+        scrollEase,
+        touchSensitivity,
+        desktopSensitivity,
+      });
+    }, { rootMargin: "800px 0px" });
+
+    nearViewport.observe(container);
+    return () => {
+      disposed = true;
+      nearViewport.disconnect();
+      app?.destroy();
+    };
   }, [
     items,
     bend,
