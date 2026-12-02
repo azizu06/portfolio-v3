@@ -13,8 +13,7 @@ import {
 import { GLTFLoader, KTX2Loader, MeshoptDecoder, RGBELoader } from "three-stdlib";
 
 const MODEL_PATH = "/models/sci-fi-lab-cutaway.glb";
-const ENVIRONMENT_PATH =
-  "https://raw.githack.com/pmndrs/drei-assets/456060a26bbeb8fdf79326f224b6d99b8bcce736/hdri/dikhololo_night_1k.hdr";
+const ENVIRONMENT_PATH = "/environment/dikhololo_night_1k.hdr";
 
 type LabAssets = { model: Group; environment: DataTexture };
 
