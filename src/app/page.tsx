@@ -3,7 +3,7 @@ import { AboutPageContent } from "@/components/portfolio/about-page-content";
 import { ResponsiveHome } from "@/components/portfolio/responsive-home";
 
 const siteUrl = "https://azizu.dev";
-const ogImageUrl = `${siteUrl}/og-image.jpg`;
+const ogImageUrl = `${siteUrl}/home-social-preview.png`;
 
 export const metadata: Metadata = {
   title: {
@@ -16,10 +16,10 @@ export const metadata: Metadata = {
     images: [
       {
         url: ogImageUrl,
-        width: 2400,
-        height: 1260,
-        type: "image/jpeg",
-        alt: "Aziz Umarov portfolio preview",
+        width: 1200,
+        height: 630,
+        type: "image/png",
+        alt: "Aziz Umarov, Software Engineer, below the portfolio’s 3D lab",
       },
     ],
   },
