@@ -4,9 +4,11 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { Environment, useGLTF } from "@react-three/drei";
@@ -105,6 +107,37 @@ const LAB_HOTSPOTS: LabHotspot[] = [
     focusTarget: labPoint(1.92, 0.82, -1.5),
   },
 ];
+
+function subscribeToVisibility(onChange: () => void) {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+
+function isDocumentVisible() {
+  return !document.hidden;
+}
+
+function LabVisibility() {
+  const get = useThree((state) => state.get);
+
+  useLayoutEffect(() => {
+    const syncVisibility = () => {
+      const { frameloop, internal, setFrameloop } = get();
+      if (document.hidden) {
+        internal.frames = 0;
+        setFrameloop("never");
+      } else if (frameloop === "never") {
+        setFrameloop("demand");
+      }
+    };
+
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
+  }, [get]);
+
+  return null;
+}
 
 function easeSmooth(value: number) {
   return THREE.MathUtils.smootherstep(value, 0, 1);
@@ -227,6 +260,9 @@ function CameraFocusMove({
   focus: LabHotspot;
   onComplete: () => void;
 }) {
+  const invalidate = useThree((state) => state.invalidate);
+  useLayoutEffect(invalidate, [invalidate]);
+
   const startPosition = useRef<THREE.Vector3 | null>(null);
   const startQuaternion = useRef<THREE.Quaternion | null>(null);
   const endQuaternion = useRef<THREE.Quaternion | null>(null);
@@ -235,12 +271,13 @@ function CameraFocusMove({
   const elapsed = useRef(0);
   const complete = useRef(false);
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, invalidate }, delta) => {
     if (
       !startPosition.current ||
       !startQuaternion.current ||
       !endQuaternion.current
     ) {
+      delta = 0;
       startPosition.current = camera.position.clone();
       startQuaternion.current = camera.quaternion.clone();
 
@@ -270,12 +307,19 @@ function CameraFocusMove({
       complete.current = true;
       onComplete();
     }
+
+    if (progress < 1) {
+      invalidate();
+    }
   });
 
   return null;
 }
 
 function CameraOverviewMove({ onComplete }: { onComplete: () => void }) {
+  const invalidate = useThree((state) => state.invalidate);
+  useLayoutEffect(invalidate, [invalidate]);
+
   const startPosition = useRef<THREE.Vector3 | null>(null);
   const startLookPoint = useRef<THREE.Vector3 | null>(null);
   const cameraPoint = useMemo(() => new THREE.Vector3(), []);
@@ -283,10 +327,11 @@ function CameraOverviewMove({ onComplete }: { onComplete: () => void }) {
   const elapsed = useRef(0);
   const complete = useRef(false);
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, invalidate }, delta) => {
     if (!startPosition.current || !startLookPoint.current) {
       const direction = new THREE.Vector3();
       camera.getWorldDirection(direction);
+      delta = 0;
       startPosition.current = camera.position.clone();
       startLookPoint.current = camera.position
         .clone()
@@ -306,6 +351,10 @@ function CameraOverviewMove({ onComplete }: { onComplete: () => void }) {
     if (progress >= 1 && !complete.current) {
       complete.current = true;
       onComplete();
+    }
+
+    if (progress < 1) {
+      invalidate();
     }
   });
 
@@ -348,18 +397,21 @@ function SelectedHotspotAnchor({
   onSelect: (hotspot: LabHotspot) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  const elapsed = useRef(0);
 
-  useFrame(({ camera, clock }) => {
+  useFrame(({ camera, invalidate }, delta) => {
     const group = groupRef.current;
 
     if (!group || !hotspot) {
       return;
     }
 
+    elapsed.current += delta;
     const pulse = (hotspot.anchorScale ?? 1) *
-      (1 + Math.sin(clock.elapsedTime * 3.1) * 0.08);
+      (1 + Math.sin(elapsed.current * 3.1) * 0.08);
     group.scale.setScalar(pulse);
     group.lookAt(camera.position);
+    invalidate();
   });
 
   const handlePointerOver = (event: ThreeEvent<PointerEvent>) => {
@@ -479,6 +531,11 @@ function StationHud({
 
 function LabScene() {
   const router = useRouter();
+  const isVisible = useSyncExternalStore(
+    subscribeToVisibility,
+    isDocumentVisible,
+    () => true,
+  );
   const [modelReady, setModelReady] = useState(false);
   const [loaderCounterComplete, setLoaderCounterComplete] = useState(false);
   const [showLoader, setShowLoader] = useState(true);
@@ -579,6 +636,7 @@ function LabScene() {
         aria-hidden={!sceneReadyToReveal}
       >
         <Canvas
+          frameloop={isVisible ? "demand" : "never"}
           camera={{
             position: [
               HOME_VIEW_POSITION.x,
@@ -597,6 +655,7 @@ function LabScene() {
           }}
           performance={{ min: 0.55 }}
         >
+          <LabVisibility />
           <color attach="background" args={["#061427"]} />
           <fog attach="fog" args={["#061427", 6.2, 14]} />
           <OverviewCamera
