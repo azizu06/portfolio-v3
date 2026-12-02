@@ -148,7 +148,7 @@ function SciFiLabModel({
 }: {
   onReady: () => void;
 }) {
-  const { gl } = useThree();
+  const { gl, invalidate, scene } = useThree();
   const configureLoader = useCallback(
     (loader: GLTFLoader) => {
       loader.setKTX2Loader(ktx2Loader.detectSupport(gl));
@@ -158,7 +158,7 @@ function SciFiLabModel({
   const gltf = useGLTF(MODEL_PATH, false, true, configureLoader);
   const model = useMemo(() => gltf.scene.clone(true), [gltf.scene]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     model.traverse((object) => {
       const mesh = object as THREE.Mesh;
 
@@ -240,8 +240,23 @@ function SciFiLabModel({
       });
     });
 
-    onReady();
-  }, [model, onReady]);
+    const previousOnAfterRender = scene.onAfterRender;
+    const onFirstDraw: typeof scene.onAfterRender = (...args) => {
+      previousOnAfterRender.apply(scene, args);
+      if (gl.info.render.triangles > 0) {
+        scene.onAfterRender = previousOnAfterRender;
+        onReady();
+      }
+    };
+
+    scene.onAfterRender = onFirstDraw;
+    invalidate();
+    return () => {
+      if (scene.onAfterRender === onFirstDraw) {
+        scene.onAfterRender = previousOnAfterRender;
+      }
+    };
+  }, [gl, invalidate, model, onReady, scene]);
 
   return (
     <group rotation={[0, MODEL_ROTATION_Y, 0]} scale={MODEL_SCALE}>
@@ -537,7 +552,6 @@ function LabScene() {
     () => true,
   );
   const [modelReady, setModelReady] = useState(false);
-  const [loaderCounterComplete, setLoaderCounterComplete] = useState(false);
   const [showLoader, setShowLoader] = useState(true);
   const [focusMoveId, setFocusMoveId] = useState(0);
   const [targetHotspot, setTargetHotspot] = useState<LabHotspot | null>(null);
@@ -573,23 +587,17 @@ function LabScene() {
     setModelReady(true);
   }, []);
 
-  const handleLoaderCounterComplete = useCallback(() => {
-    setLoaderCounterComplete(true);
-  }, []);
-
-  const sceneReadyToReveal = modelReady && loaderCounterComplete;
-
   useEffect(() => {
-    if (!sceneReadyToReveal) {
+    if (!modelReady) {
       return;
     }
 
     const timeout = window.setTimeout(() => {
       setShowLoader(false);
-    }, 850);
+    }, 350);
 
     return () => window.clearTimeout(timeout);
-  }, [sceneReadyToReveal]);
+  }, [modelReady]);
 
   const handleFocusComplete = () => {
     if (!targetHotspot) {
@@ -628,12 +636,12 @@ function LabScene() {
       <div
         data-lab-scene
         className={[
-          "absolute inset-0 transition-[opacity,filter] duration-1000 ease-[cubic-bezier(0.32,0.72,0,1)]",
-          sceneReadyToReveal
+          "absolute inset-0 transition-[opacity,filter] duration-[350ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          modelReady
             ? "opacity-100 blur-0"
             : "opacity-0 blur-[2px]",
         ].join(" ")}
-        aria-hidden={!sceneReadyToReveal}
+        aria-hidden={!modelReady}
       >
         <Canvas
           frameloop={isVisible ? "demand" : "never"}
@@ -731,8 +739,8 @@ function LabScene() {
         <div
           data-lab-loader
           className={[
-            "absolute inset-0 z-30 grid place-items-center bg-[#061427] text-ice transition-[opacity,filter] duration-[850ms] ease-[cubic-bezier(0.32,0.72,0,1)]",
-            sceneReadyToReveal
+            "absolute inset-0 z-30 grid place-items-center bg-[#061427] text-ice transition-[opacity,filter] duration-[350ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+            modelReady
               ? "pointer-events-none opacity-0 blur-sm"
               : "opacity-100 blur-0",
           ].join(" ")}
@@ -765,14 +773,13 @@ function LabScene() {
                 <div className="absolute right-11 top-10 h-16 w-1.5 rounded-full bg-sky-100/22" />
               </div>
             </div>
-            <div className="text-center">
-              <div className="font-mono text-5xl font-semibold leading-none tracking-tight text-sky-50 sm:text-6xl">
-                <CountUp
-                  to={100}
-                  duration={2.6}
-                  className="tabular-nums"
-                  onEnd={handleLoaderCounterComplete}
-                />
+            <div className="text-center" role="status">
+              <div aria-hidden="true" className="font-mono text-5xl font-semibold leading-none tracking-tight text-sky-50 sm:text-6xl">
+                {modelReady ? (
+                  <span className="tabular-nums">100</span>
+                ) : (
+                  <CountUp to={100} duration={2.6} className="tabular-nums" />
+                )}
                 <span className="ml-1.5 text-sky-50">%</span>
               </div>
               <p className="mt-4 text-base font-semibold uppercase tracking-[0.3em] text-sky-100/88 sm:text-lg">
