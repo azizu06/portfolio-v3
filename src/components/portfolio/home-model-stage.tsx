@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import * as THREE from "three";
 import { LiquidPillNav } from "@/components/portfolio/liquid-pill-nav";
 import type { PillNavItem } from "@/components/PillNav";
+import { LabCanvasLifecycle } from "./lab-canvas-lifecycle";
 import { LabLoader } from "./lab-loader";
 import { StationHud } from "./station-hud";
 import { useLabAssets } from "./use-lab-assets";
@@ -110,28 +111,6 @@ function subscribeToVisibility(onChange: () => void) {
 
 function isDocumentVisible() {
   return !document.hidden;
-}
-
-function LabVisibility() {
-  const get = useThree((state) => state.get);
-
-  useLayoutEffect(() => {
-    const syncVisibility = () => {
-      const { frameloop, internal, setFrameloop } = get();
-      if (document.hidden) {
-        internal.frames = 0;
-        setFrameloop("never");
-      } else if (frameloop === "never") {
-        setFrameloop("demand");
-      }
-    };
-
-    syncVisibility();
-    document.addEventListener("visibilitychange", syncVisibility);
-    return () => document.removeEventListener("visibilitychange", syncVisibility);
-  }, [get]);
-
-  return null;
 }
 
 function easeSmooth(value: number) {
@@ -491,15 +470,17 @@ function SelectedHotspotAnchor({
 
 function LabAssets({
   hotspot,
+  onError,
   onReady,
   onSelect,
 }: {
   hotspot: LabHotspot | null;
+  onError: () => void;
   onReady: () => void;
   onSelect: (hotspot: LabHotspot) => void;
 }) {
   const renderer = useThree((state) => state.gl);
-  const assets = useLabAssets(renderer);
+  const assets = useLabAssets(renderer, onError);
   if (!assets) return null;
 
   return (
@@ -519,12 +500,15 @@ function LabScene() {
     () => true,
   );
   const [modelReady, setModelReady] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [focusMoveId, setFocusMoveId] = useState(0);
   const [targetHotspot, setTargetHotspot] = useState<LabHotspot | null>(null);
   const [focusedHotspot, setFocusedHotspot] = useState<LabHotspot | null>(null);
   const [labelReady, setLabelReady] = useState(false);
   const [overviewResetKey, setOverviewResetKey] = useState(0);
   const [returningHome, setReturningHome] = useState(false);
+  const showRecoveryNav = loadFailed || (loadAttempt > 0 && !modelReady);
 
   const handleStationSelect = (hotspot: LabHotspot) => {
     if (targetHotspot?.id === hotspot.id || focusedHotspot?.id === hotspot.id) {
@@ -541,12 +525,21 @@ function LabScene() {
   const handleNavSelect = (item: PillNavItem) => {
     const hotspot = LAB_HOTSPOTS.find((entry) => entry.href === item.href);
 
-    if (!hotspot) {
+    if (!modelReady || !hotspot) {
       router.push(item.href);
       return;
     }
 
     handleStationSelect(hotspot);
+  };
+
+  const handleLoadError = useCallback(() => {
+    setLoadFailed(true);
+  }, []);
+
+  const handleRetry = () => {
+    setLoadFailed(false);
+    setLoadAttempt((attempt) => attempt + 1);
   };
 
   const handleModelReady = useCallback(() => {
@@ -618,7 +611,7 @@ function LabScene() {
           }}
           performance={{ min: 0.55 }}
         >
-          <LabVisibility />
+          <LabCanvasLifecycle />
           <color attach="background" args={["#061427"]} />
           <fog attach="fog" args={["#061427", 6.2, 14]} />
           <OverviewCamera
@@ -665,11 +658,15 @@ function LabScene() {
             color="#8db7ff"
           />
 
-          <LabAssets
-            hotspot={labelReady ? focusedHotspot : null}
-            onReady={handleModelReady}
-            onSelect={handleRouteSelect}
-          />
+          {!loadFailed && (
+            <LabAssets
+              key={loadAttempt}
+              hotspot={labelReady ? focusedHotspot : null}
+              onError={handleLoadError}
+              onReady={handleModelReady}
+              onSelect={handleRouteSelect}
+            />
+          )}
         </Canvas>
       </div>
 
@@ -681,7 +678,7 @@ function LabScene() {
         />
       ) : null}
 
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-20 px-5 py-8 sm:px-8 lg:px-10">
+      <div className={`pointer-events-none fixed inset-x-0 top-0 px-5 py-8 sm:px-8 lg:px-10 ${showRecoveryNav ? "z-40" : "z-20"}`}>
         <div className="pointer-events-auto">
           <LiquidPillNav
             onItemSelect={handleNavSelect}
@@ -690,7 +687,7 @@ function LabScene() {
         </div>
       </div>
 
-      <LabLoader ready={modelReady} />
+      <LabLoader ready={modelReady} failed={loadFailed} onRetry={handleRetry} />
     </>
   );
 }

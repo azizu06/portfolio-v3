@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
 import CountUp from "@/components/CountUp";
+import { Button } from "@/components/ui/button";
 
-export function LabLoader({ ready }: { ready: boolean }) {
+export function LabLoader({
+  ready,
+  failed,
+  onRetry,
+}: {
+  ready: boolean;
+  failed: boolean;
+  onRetry: () => void;
+}) {
   const [isMounted, setIsMounted] = useState(true);
 
   useEffect(() => {
@@ -51,19 +60,35 @@ export function LabLoader({ ready }: { ready: boolean }) {
             <div className="absolute right-11 top-10 h-16 w-1.5 rounded-full bg-sky-100/22" />
           </div>
         </div>
-        <div className="text-center" role="status">
-          <div aria-hidden="true" className="font-mono text-5xl font-semibold leading-none tracking-tight text-sky-50 sm:text-6xl">
-            {ready ? (
-              <span className="tabular-nums">100</span>
-            ) : (
-              <CountUp to={100} duration={2.6} className="tabular-nums" />
-            )}
-            <span className="ml-1.5 text-sky-50">%</span>
+        {failed ? (
+          <div className="text-center">
+            <p className="text-lg font-medium text-sky-50" role="status">
+              The lab couldn’t load
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-4 rounded-full border-sky-100/30 bg-sky-100/10 px-5 text-sky-50 hover:bg-sky-100/20 hover:text-white focus-visible:ring-sky-200/70"
+              onClick={onRetry}
+            >
+              Retry lab
+            </Button>
           </div>
-          <p className="mt-4 text-base font-semibold uppercase tracking-[0.3em] text-sky-100/88 sm:text-lg">
-            Loading lab environment
-          </p>
-        </div>
+        ) : (
+          <div className="text-center" role="status">
+            <div aria-hidden="true" className="font-mono text-5xl font-semibold leading-none tracking-tight text-sky-50 sm:text-6xl">
+              {ready ? (
+                <span className="tabular-nums">100</span>
+              ) : (
+                <CountUp to={100} duration={2.6} className="tabular-nums" />
+              )}
+              <span className="ml-1.5 text-sky-50">%</span>
+            </div>
+            <p className="mt-4 text-base font-semibold uppercase tracking-[0.3em] text-sky-100/88 sm:text-lg">
+              Loading lab environment
+            </p>
+          </div>
+        )}
         <style jsx>{`
           .lab-loader-flask {
             animation: flask-mix 1.7s cubic-bezier(0.32, 0.72, 0, 1)

@@ -14,6 +14,14 @@ import { GLTFLoader, KTX2Loader, MeshoptDecoder, RGBELoader } from "three-stdlib
 
 const MODEL_PATH = "/models/sci-fi-lab-cutaway.glb";
 const ENVIRONMENT_PATH = "/environment/dikhololo_night_1k.hdr";
+const MODEL_CACHE_MS = 5 * 60_000;
+
+let cachedModel: {
+  model: Group;
+  textureSupport: string;
+  expiresAt: number;
+  timeout: number;
+} | undefined;
 
 type LabAssets = { model: Group; environment: DataTexture };
 
@@ -23,10 +31,10 @@ async function loadLabModel(renderer: WebGLRenderer, signal: AbortSignal) {
     throw new Error(`Lab model request failed (${response.status})`);
   }
 
-  const bytes = await response.arrayBuffer();
   signal.throwIfAborted();
 
-  const ktx2 = new KTX2Loader().setTranscoderPath("/basis/").detectSupport(renderer);
+  const ktx2 = new KTX2Loader() as KTX2Loader & { init(): Promise<void> };
+  ktx2.setTranscoderPath("/basis/").detectSupport(renderer);
   const loader = new GLTFLoader()
     .setKTX2Loader(ktx2)
     .setMeshoptDecoder(
@@ -34,8 +42,29 @@ async function loadLabModel(renderer: WebGLRenderer, signal: AbortSignal) {
     );
 
   try {
-    const { scene } = await loader.parseAsync(bytes, LoaderUtils.extractUrlBase(MODEL_PATH));
-    return scene;
+    const [modelData, transcoder] = await Promise.allSettled([
+      response.arrayBuffer(),
+      ktx2.init(),
+    ]);
+    if (modelData.status === "rejected") throw modelData.reason;
+    if (transcoder.status === "rejected") throw transcoder.reason;
+    signal.throwIfAborted();
+
+    const { scene, parser } = await loader.parseAsync(
+      modelData.value,
+      LoaderUtils.extractUrlBase(MODEL_PATH),
+    );
+
+    try {
+      const textures: unknown[] = await parser.getDependencies("texture");
+      if (textures.some((texture) => !(texture instanceof Texture))) {
+        throw new Error("Lab model contains textures that could not be decoded");
+      }
+      return scene;
+    } catch (error) {
+      disposeLabModel(scene);
+      throw error;
+    }
   } finally {
     ktx2.dispose();
   }
@@ -66,23 +95,49 @@ function disposeLabModel(model: Group) {
   geometries.forEach((geometry) => geometry.dispose());
 }
 
-export function useLabAssets(renderer: WebGLRenderer) {
+function takeCachedModel(textureSupport: string | undefined) {
+  if (!cachedModel || cachedModel.textureSupport !== textureSupport) return;
+
+  const { model, expiresAt, timeout } = cachedModel;
+  window.clearTimeout(timeout);
+  cachedModel = undefined;
+  if (performance.now() < expiresAt) return model;
+}
+
+function releaseLabModel(model: Group, textureSupport: string | undefined) {
+  disposeLabModel(model);
+  if (textureSupport === undefined) return;
+
+  if (cachedModel) window.clearTimeout(cachedModel.timeout);
+  cachedModel = {
+    model,
+    textureSupport,
+    expiresAt: performance.now() + MODEL_CACHE_MS,
+    timeout: window.setTimeout(() => {
+      cachedModel = undefined;
+    }, MODEL_CACHE_MS),
+  };
+}
+
+export function useLabAssets(renderer: WebGLRenderer, onError: () => void) {
   const [assets, setAssets] = useState<LabAssets>();
-  const [error, setError] = useState<Error>();
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    let model: Group | undefined;
+    const textureSupport = renderer.getContext().getSupportedExtensions()?.sort().join(",");
+    let model = takeCachedModel(textureSupport);
     let environment: DataTexture | undefined;
 
-    const loadingModel = loadLabModel(renderer, signal).then((loaded) => {
-      if (signal.aborted) {
-        disposeLabModel(loaded);
-      } else {
-        model = loaded;
-      }
-    });
+    const loadingModel = model
+      ? Promise.resolve()
+      : loadLabModel(renderer, signal).then((loaded) => {
+          if (signal.aborted) {
+            disposeLabModel(loaded);
+          } else {
+            model = loaded;
+          }
+        });
 
     const loadingEnvironment = new RGBELoader().loadAsync(ENVIRONMENT_PATH).then((loaded) => {
       if (signal.aborted) {
@@ -97,20 +152,19 @@ export function useLabAssets(renderer: WebGLRenderer) {
       if (model && environment && !signal.aborted) {
         setAssets({ model, environment });
       }
-    }).catch((cause: unknown) => {
+    }).catch(() => {
       if (!signal.aborted) {
         controller.abort();
-        setError(cause instanceof Error ? cause : new Error(String(cause)));
+        onError();
       }
     });
 
     return () => {
       controller.abort();
-      if (model) disposeLabModel(model);
+      if (model) releaseLabModel(model, textureSupport);
       environment?.dispose();
     };
-  }, [renderer]);
+  }, [onError, renderer]);
 
-  if (error) throw error;
   return assets;
 }
