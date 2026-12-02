@@ -19,7 +19,7 @@ import CountUp from "@/components/CountUp";
 import { LiquidPillNav } from "@/components/portfolio/liquid-pill-nav";
 import type { PillNavItem } from "@/components/PillNav";
 
-const MODEL_PATH = "/models/sci-fi-lab-selective-ktx2.glb";
+const MODEL_PATH = "/models/sci-fi-lab-cutaway.glb";
 const KTX2_TRANSCODER_PATH = "/basis/";
 const ktx2Loader = new KTX2Loader().setTranscoderPath(KTX2_TRANSCODER_PATH);
 const MODEL_CENTER = new THREE.Vector3(
@@ -34,7 +34,6 @@ const HOME_VIEW_POSITION = new THREE.Vector3(0.08, 1.2, 6.62);
 const GLASS_MATERIAL_HINTS = ["szyb", "glass", "rura_glowna_szybka"];
 const CONTROL_PANEL_MATERIAL = "panel_sterowania";
 const TRANSPARENT_PRIORITY_HINTS = [...GLASS_MATERIAL_HINTS, "szafka"];
-const CUTAWAY_ROOF_MESHES = new Set(["Object_15", "Object_26"]);
 
 type LabHotspotId = "about" | "skills" | "projects" | "experience";
 
@@ -163,11 +162,6 @@ function SciFiLabModel({
       const mesh = object as THREE.Mesh;
 
       if (!mesh.isMesh) {
-        return;
-      }
-
-      if (CUTAWAY_ROOF_MESHES.has(mesh.name)) {
-        mesh.visible = false;
         return;
       }
 
