@@ -155,7 +155,6 @@ function SciFiLabModel({
         return;
       }
 
-      mesh.frustumCulled = false;
       mesh.castShadow = false;
       mesh.receiveShadow = false;
 
@@ -178,6 +177,18 @@ function SciFiLabModel({
           materialName.includes(hint),
         );
       });
+
+      const isTransmissive = materials.some(
+        (material) => "transmission" in material && Number(material.transmission) > 0,
+      );
+      const bounds = mesh.geometry.boundingSphere;
+      mesh.frustumCulled =
+        !hasTransparentMaterial &&
+        !hasGlassMaterial &&
+        !isTransmissive &&
+        bounds !== null &&
+        bounds.radius >= 0 &&
+        [bounds.radius, bounds.center.x, bounds.center.y, bounds.center.z].every(Number.isFinite);
 
       if (hasTransparentMaterial) {
         mesh.renderOrder = needsStableTransparentOrder ? 30 : 12;
