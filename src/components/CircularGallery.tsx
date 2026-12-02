@@ -45,17 +45,6 @@ type PointerPosition = {
   y: number;
 } | null;
 
-function debounce<T extends (...args: never[]) => void>(func: T, wait: number) {
-  let timeout: number | undefined;
-
-  return (...args: Parameters<T>) => {
-    if (timeout) {
-      window.clearTimeout(timeout);
-    }
-    timeout = window.setTimeout(() => func(...args), wait);
-  };
-}
-
 function lerp(p1: number, p2: number, t: number) {
   return p1 + (p2 - p1) * t;
 }
@@ -127,46 +116,37 @@ function createTextTexture(
   return { texture, width: canvas.width, height: canvas.height };
 }
 
+type GalleryLabel = ReturnType<typeof createTextTexture>;
+
+function createPhotoTexture(gl: OGLRenderingContext, src: string) {
+  const texture = new Texture(gl, { generateMipmaps: true });
+  const size = [1, 1];
+  const image = new window.Image();
+
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
+    texture.image = image;
+    size[0] = image.naturalWidth;
+    size[1] = image.naturalHeight;
+  };
+  image.src = src;
+
+  return { texture, size };
+}
+
+type GalleryPhoto = ReturnType<typeof createPhotoTexture>;
+
 class Title {
-  private gl: OGLRenderingContext;
-  private scene: Transform;
-  private text: string;
-  private textColor: string;
-  private font: string;
+  mesh: Mesh;
 
-  mesh!: Mesh;
-  program!: Program;
-
-  constructor({
-    gl,
-    scene,
-    text,
-    textColor = "#ffffff",
-    font = "600 30px Geist, sans-serif",
-  }: {
-    gl: OGLRenderingContext;
-    scene: Transform;
-    text: string;
-    textColor?: string;
-    font?: string;
-  }) {
-    this.gl = gl;
-    this.scene = scene;
-    this.text = text;
-    this.textColor = textColor;
-    this.font = font;
-    this.createMesh();
-  }
-
-  createMesh() {
-    const { texture, width, height } = createTextTexture(
-      this.gl,
-      this.text,
-      this.font,
-      this.textColor,
-    );
-    const geometry = new Plane(this.gl);
-    this.program = new Program(this.gl, {
+  constructor(
+    gl: OGLRenderingContext,
+    scene: Transform,
+    { texture, width, height }: GalleryLabel,
+    font: string,
+  ) {
+    const geometry = new Plane(gl);
+    const program = new Program(gl, {
       vertex: `
         attribute vec3 position;
         attribute vec2 uv;
@@ -192,15 +172,15 @@ class Title {
       transparent: true,
     });
 
-    this.mesh = new Mesh(this.gl, { geometry, program: this.program });
+    this.mesh = new Mesh(gl, { geometry, program });
     const aspect = width / height;
-    const textSize = Number.parseInt(this.font.match(/(\d+)px/)?.[1] ?? "144", 10);
+    const textSize = Number.parseInt(font.match(/(\d+)px/)?.[1] ?? "144", 10);
     const textHeight = Math.max(0.8, (textSize / 144) * 1.18);
     const textWidth = textHeight * aspect;
 
     this.mesh.scale.set(textWidth, textHeight, 1);
     this.mesh.position.z = 0.03;
-    this.mesh.setParent(this.scene);
+    this.mesh.setParent(scene);
   }
 
   update({
@@ -228,18 +208,14 @@ class Title {
 class Media {
   private geometry: Plane;
   private gl: OGLRenderingContext;
-  private image: string;
   private index: number;
   private length: number;
   private scene: Transform;
   private screen: ScreenSize;
-  private text: string;
   private viewport: ViewportSize;
   private bend: number;
-  private textColor: string;
   private borderRadius: number;
-  private font: string;
-  private title?: Title;
+  private title: Title;
   private extra = 0;
   private x = 0;
   private width = 0;
@@ -259,54 +235,46 @@ class Media {
   constructor({
     geometry,
     gl,
-    image,
+    photo,
     index,
     length,
     scene,
     screen,
-    text,
+    label,
     viewport,
     bend,
-    textColor,
     borderRadius = 0,
     font,
   }: {
     geometry: Plane;
     gl: OGLRenderingContext;
-    image: string;
+    photo: GalleryPhoto;
     index: number;
     length: number;
     scene: Transform;
     screen: ScreenSize;
-    text: string;
+    label: GalleryLabel;
     viewport: ViewportSize;
     bend: number;
-    textColor: string;
     borderRadius?: number;
     font: string;
   }) {
     this.geometry = geometry;
     this.gl = gl;
-    this.image = image;
     this.index = index;
     this.length = length;
     this.scene = scene;
     this.screen = screen;
-    this.text = text;
     this.viewport = viewport;
     this.bend = bend;
-    this.textColor = textColor;
     this.borderRadius = borderRadius;
-    this.font = font;
-    this.createShader();
+    this.createShader(photo);
     this.createMesh();
-    this.createTitle();
+    this.title = new Title(gl, scene, label, font);
     this.onResize();
   }
 
-  createShader() {
-    const texture = new Texture(this.gl, { generateMipmaps: true });
-
+  createShader({ texture, size }: GalleryPhoto) {
     this.program = new Program(this.gl, {
       depthTest: false,
       depthWrite: false,
@@ -353,22 +321,11 @@ class Media {
       uniforms: {
         tMap: { value: texture },
         uPlaneSizes: { value: [0, 0] },
-        uImageSizes: { value: [1, 1] },
+        uImageSizes: { value: size },
         uBorderRadius: { value: this.borderRadius },
       },
       transparent: true,
     });
-
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.src = this.image;
-    img.onload = () => {
-      texture.image = img;
-      this.program.uniforms.uImageSizes.value = [
-        img.naturalWidth,
-        img.naturalHeight,
-      ];
-    };
   }
 
   createMesh() {
@@ -377,16 +334,6 @@ class Media {
       program: this.program,
     });
     this.plane.setParent(this.scene);
-  }
-
-  createTitle() {
-    this.title = new Title({
-      gl: this.gl,
-      scene: this.scene,
-      text: this.text,
-      textColor: this.textColor,
-      font: this.font,
-    });
   }
 
   update(
@@ -428,7 +375,7 @@ class Media {
       this.baseScaleY * this.hoverScale,
       1,
     );
-    this.title?.update({
+    this.title.update({
       x: this.plane.position.x,
       y: this.plane.position.y,
       cardHeight: this.baseScaleY * this.hoverScale,
@@ -512,7 +459,9 @@ class CircularGalleryApp {
   private isDown = false;
   private start = 0;
   private pointer: PointerPosition = null;
-  private onCheckDebounce: () => void;
+  private snapTimeout = 0;
+  private isOnscreen = false;
+  private viewportObserver: IntersectionObserver;
 
   constructor(
     container: HTMLDivElement,
@@ -538,7 +487,6 @@ class CircularGalleryApp {
     this.touchSensitivity = touchSensitivity;
     this.desktopSensitivity = desktopSensitivity;
     this.scroll = { ease: scrollEase, current: 0, target: 0, last: 0 };
-    this.onCheckDebounce = debounce(this.onCheck.bind(this), 200);
 
     this.createRenderer();
     this.createCamera();
@@ -547,8 +495,12 @@ class CircularGalleryApp {
     this.createGeometry();
     this.createMedias();
     this.setInitialScrollPosition();
-    this.update();
     this.addEventListeners();
+    this.viewportObserver = new IntersectionObserver(([entry]) => {
+      this.isOnscreen = entry.isIntersecting;
+      this.syncRendering();
+    });
+    this.viewportObserver.observe(container);
   }
 
   createRenderer() {
@@ -573,10 +525,7 @@ class CircularGalleryApp {
   }
 
   createGeometry() {
-    this.planeGeometry = new Plane(this.gl, {
-      heightSegments: 50,
-      widthSegments: 100,
-    });
+    this.planeGeometry = new Plane(this.gl);
   }
 
   createMedias() {
@@ -586,25 +535,32 @@ class CircularGalleryApp {
       { image: "/assets/about-gallery/about-03.webp", text: "Hackathons" },
     ];
     const galleryItems = this.items?.length ? this.items : fallbackItems;
-    const mediasImages = galleryItems.concat(galleryItems);
+    const photos = new Map<string, GalleryPhoto>();
+    const labels = new Map<string, GalleryLabel>();
+    const cards = galleryItems.map(({ image, text }) => {
+      const photo = photos.get(image) ?? createPhotoTexture(this.gl, image);
+      const label = labels.get(text) ?? createTextTexture(this.gl, text, this.font, this.textColor);
+      photos.set(image, photo);
+      labels.set(text, label);
+      return { photo, label };
+    });
+    const wrappedCards = cards.concat(cards);
 
-    this.medias = mediasImages.map(
-      (data, index) =>
-        new Media({
-          geometry: this.planeGeometry,
-          gl: this.gl,
-          image: data.image,
-          index,
-          length: mediasImages.length,
-          scene: this.scene,
-          screen: this.screen,
-          text: data.text,
-          viewport: this.viewport,
-          bend: this.bend,
-          textColor: this.textColor,
-          borderRadius: this.borderRadius,
-          font: this.font,
-        }),
+    this.medias = wrappedCards.map(({ photo, label }, index) =>
+      new Media({
+        geometry: this.planeGeometry,
+        gl: this.gl,
+        photo,
+        label,
+        index,
+        length: wrappedCards.length,
+        scene: this.scene,
+        screen: this.screen,
+        viewport: this.viewport,
+        bend: this.bend,
+        borderRadius: this.borderRadius,
+        font: this.font,
+      }),
     );
   }
 
@@ -670,7 +626,8 @@ class CircularGalleryApp {
       (delta > 0 ? this.scrollSpeed : -this.scrollSpeed) *
       0.2 *
       this.desktopSensitivity;
-    this.onCheckDebounce();
+    window.clearTimeout(this.snapTimeout);
+    this.snapTimeout = window.setTimeout(() => this.onCheck(), 200);
   };
 
   onCheck() {
@@ -717,8 +674,18 @@ class CircularGalleryApp {
     this.raf = window.requestAnimationFrame(this.update);
   };
 
+  syncRendering = () => {
+    if (this.isOnscreen && !document.hidden) {
+      if (!this.raf) this.raf = window.requestAnimationFrame(this.update);
+    } else {
+      window.cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+  };
+
   addEventListeners() {
     window.addEventListener("resize", this.onResize);
+    document.addEventListener("visibilitychange", this.syncRendering);
     this.container.addEventListener("wheel", this.onWheel, { passive: true });
     this.container.addEventListener("mousedown", this.onTouchDown);
     this.container.addEventListener("mousemove", this.onTouchMove);
@@ -731,10 +698,15 @@ class CircularGalleryApp {
       passive: true,
     });
     this.container.addEventListener("touchend", this.onTouchUp);
+    this.container.addEventListener("touchcancel", this.onTouchUp);
   }
 
   destroy() {
-    window.cancelAnimationFrame(this.raf);
+    this.viewportObserver.disconnect();
+    this.isOnscreen = false;
+    this.syncRendering();
+    window.clearTimeout(this.snapTimeout);
+    document.removeEventListener("visibilitychange", this.syncRendering);
     window.removeEventListener("resize", this.onResize);
     this.container.removeEventListener("wheel", this.onWheel);
     this.container.removeEventListener("mousedown", this.onTouchDown);
@@ -744,6 +716,7 @@ class CircularGalleryApp {
     this.container.removeEventListener("touchstart", this.onTouchDown);
     this.container.removeEventListener("touchmove", this.onTouchMove);
     this.container.removeEventListener("touchend", this.onTouchUp);
+    this.container.removeEventListener("touchcancel", this.onTouchUp);
 
     if (this.gl.canvas.parentNode) {
       this.gl.canvas.parentNode.removeChild(this.gl.canvas);
@@ -767,21 +740,34 @@ export default function CircularGallery({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
 
-    const app = new CircularGalleryApp(containerRef.current, {
-      items,
-      bend,
-      textColor,
-      borderRadius,
-      font,
-      scrollSpeed,
-      scrollEase,
-      touchSensitivity,
-      desktopSensitivity,
-    });
+    let app: CircularGalleryApp | undefined;
+    let disposed = false;
+    const nearViewport = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || disposed || app) return;
 
-    return () => app.destroy();
+      nearViewport.disconnect();
+      app = new CircularGalleryApp(container, {
+        items,
+        bend,
+        textColor,
+        borderRadius,
+        font,
+        scrollSpeed,
+        scrollEase,
+        touchSensitivity,
+        desktopSensitivity,
+      });
+    }, { rootMargin: "800px 0px" });
+
+    nearViewport.observe(container);
+    return () => {
+      disposed = true;
+      nearViewport.disconnect();
+      app?.destroy();
+    };
   }, [
     items,
     bend,
