@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -11,17 +10,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
-import { Environment, useGLTF } from "@react-three/drei";
+import { Environment } from "@react-three/drei";
 import { useRouter } from "next/navigation";
 import * as THREE from "three";
-import { KTX2Loader, type GLTFLoader } from "three-stdlib";
 import CountUp from "@/components/CountUp";
 import { LiquidPillNav } from "@/components/portfolio/liquid-pill-nav";
 import type { PillNavItem } from "@/components/PillNav";
+import { useLabAssets } from "./use-lab-assets";
 
-const MODEL_PATH = "/models/sci-fi-lab-cutaway.glb";
-const KTX2_TRANSCODER_PATH = "/basis/";
-const ktx2Loader = new KTX2Loader().setTranscoderPath(KTX2_TRANSCODER_PATH);
 const MODEL_CENTER = new THREE.Vector3(
   3.978700399398805,
   0,
@@ -143,19 +139,13 @@ function easeSmooth(value: number) {
 }
 
 function SciFiLabModel({
+  model,
   onReady,
 }: {
+  model: THREE.Group;
   onReady: () => void;
 }) {
   const { gl, invalidate, scene } = useThree();
-  const configureLoader = useCallback(
-    (loader: GLTFLoader) => {
-      loader.setKTX2Loader(ktx2Loader.detectSupport(gl));
-    },
-    [gl],
-  );
-  const gltf = useGLTF(MODEL_PATH, false, true, configureLoader);
-  const model = useMemo(() => gltf.scene.clone(true), [gltf.scene]);
 
   useLayoutEffect(() => {
     model.traverse((object) => {
@@ -493,6 +483,28 @@ function SelectedHotspotAnchor({
   );
 }
 
+function LabAssets({
+  hotspot,
+  onReady,
+  onSelect,
+}: {
+  hotspot: LabHotspot | null;
+  onReady: () => void;
+  onSelect: (hotspot: LabHotspot) => void;
+}) {
+  const renderer = useThree((state) => state.gl);
+  const assets = useLabAssets(renderer);
+  if (!assets) return null;
+
+  return (
+    <>
+      <Environment map={assets.environment} environmentIntensity={0.52} />
+      <SciFiLabModel model={assets.model} onReady={onReady} />
+      <SelectedHotspotAnchor hotspot={hotspot} onSelect={onSelect} />
+    </>
+  );
+}
+
 function StationHud({
   hotspot,
   onSelect,
@@ -705,14 +717,11 @@ function LabScene() {
             color="#8db7ff"
           />
 
-          <Suspense fallback={null}>
-            <SciFiLabModel onReady={handleModelReady} />
-            <SelectedHotspotAnchor
-              hotspot={labelReady ? focusedHotspot : null}
-              onSelect={handleRouteSelect}
-            />
-            <Environment preset="night" environmentIntensity={0.52} />
-          </Suspense>
+          <LabAssets
+            hotspot={labelReady ? focusedHotspot : null}
+            onReady={handleModelReady}
+            onSelect={handleRouteSelect}
+          />
         </Canvas>
       </div>
 
