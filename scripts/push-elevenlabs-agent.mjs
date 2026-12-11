@@ -19,7 +19,6 @@ const ROOT = join(__dirname, "..");
 const KB_DIR = join(ROOT, "elevenlabs", "knowledge-base");
 const SYSTEM_PROMPT_FILE = join(ROOT, "elevenlabs", "system-prompt.md");
 const API = "https://api.elevenlabs.io/v1";
-const SYNTHETIC_VOICE_ID = "c6SfcYrb2t09NHXiT80T"; // Jarnathan - Confident and Versatile
 
 const FIRST_MESSAGE =
   "Hi, I'm Aziz's AI portfolio guide. Ask me anything about his background, experience, or projects.";
@@ -198,19 +197,17 @@ async function main() {
   console.log(`Mode: ${DRY_RUN ? "DRY RUN (no writes)" : REPLACE ? "REPLACE existing" : "reuse existing by name"}`);
   console.log("");
 
-  // Confirm the agent exists and grab its current config to merge into (never clobber).
   const agent = await api("GET", `/convai/agents/${AGENT_ID}`);
-  const cc = agent.conversation_config || {};
+  const agentConfig = agent.conversation_config?.agent;
   const existing = await listAllKbDocs();
 
   // For a clean content refresh, detach everything from the agent first so the old
   // documents are no longer "in use" and can be deleted, then recreate + reattach.
   if (REPLACE && !DRY_RUN && existing.size) {
     const detached = {
-      ...cc,
       agent: {
-        ...(cc.agent || {}),
-        prompt: { ...((cc.agent && cc.agent.prompt) || {}), knowledge_base: [] },
+        ...agentConfig,
+        prompt: { ...agentConfig?.prompt, knowledge_base: [] },
       },
     };
     await api("PATCH", `/convai/agents/${AGENT_ID}`, { conversation_config: detached });
@@ -259,19 +256,12 @@ async function main() {
     kbEntries.push({ type: "text", name, id, usage_mode });
   }
 
-  // Build a merge-safe conversation_config: keep everything the agent already has,
-  // while pinning the approved synthetic voice and guide behavior.
-  const mergedConfig = {
-    ...cc,
-    tts: {
-      ...(cc.tts || {}),
-      voice_id: SYNTHETIC_VOICE_ID,
-    },
+  const conversationConfig = {
     agent: {
-      ...(cc.agent || {}),
+      ...agentConfig,
       first_message: FIRST_MESSAGE,
       prompt: {
-        ...((cc.agent && cc.agent.prompt) || {}),
+        ...agentConfig?.prompt,
         prompt: systemPrompt,
         knowledge_base: kbEntries,
         rag: RAG_SETTINGS,
@@ -284,13 +274,12 @@ async function main() {
     console.log("DRY RUN — would PATCH agent with:");
     console.log(`  - system prompt: ${systemPrompt.length} chars`);
     console.log(`  - first message: "${FIRST_MESSAGE}"`);
-    console.log(`  - voice: Jarnathan (${SYNTHETIC_VOICE_ID})`);
     console.log(`  - knowledge base: ${kbEntries.length} docs attached`);
     console.log(`  - RAG: ${JSON.stringify(RAG_SETTINGS)}`);
     return;
   }
 
-  await api("PATCH", `/convai/agents/${AGENT_ID}`, { conversation_config: mergedConfig });
+  await api("PATCH", `/convai/agents/${AGENT_ID}`, { conversation_config: conversationConfig });
 
   // Indexing must be triggered explicitly — it is NOT automatic on attach.
   const { done, failed } = await ragIndexAll(kbEntries);

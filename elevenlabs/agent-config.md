@@ -40,8 +40,9 @@ The agent is a transparent third-person portfolio guide. Its opening line must i
 
 ## Voice
 
-- Selected voice: **Jarnathan - Confident and Versatile** (`c6SfcYrb2t09NHXiT80T`).
-- This is a synthetic Voice Library voice recommended for the V3 Conversational model.
+- Default voice: **Aziz Portfolio Voice** (Instant Voice Clone).
+- Revert to stock: **Ask Aziz → Agent → Voices → Primary → Select voice → Jarnathan - Confident and Versatile (`c6SfcYrb2t09NHXiT80T`) → Publish**.
+- Revert before dropping below Starter, when the Instant Voice Clone becomes unavailable.
 - Optimize for latency if the 3D site is already heavy on the page.
 
 ## Guardrail / evaluation criteria (optional but recommended)
