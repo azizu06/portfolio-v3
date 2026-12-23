@@ -21,7 +21,11 @@ for the project map and only the source/data relevant to the requested change.
   run `npm run lint` and `npm run build`; report unavailable checks honestly.
   For visual changes, inspect the affected routes at desktop/mobile sizes,
   keyboard focus, reduced motion, loading/failure states, and console errors.
-- There is no general `npm test` script. The Playwright capture spec records
+- There is no general `npm test` script. For `/projects`, use the local
+  verification skill at `.agents/skills/verify-portfolio/SKILL.md` and run
+  `node --experimental-strip-types --no-warnings scripts/verify-projects.mjs`
+  after `npm run build` (uses headless Playwright Chromium and writes evidence
+  to `test-results/verify-projects/`). The Playwright capture spec records
   external project demos; it is not a regression suite. Do not run it as a
   generic test or overwrite media merely to validate unrelated edits.
 - Edit portfolio facts in `src/data/` and verify Aziz's personal contribution
