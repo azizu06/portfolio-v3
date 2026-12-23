@@ -2,7 +2,8 @@
 
 `AGENTS.md` is the shared project workflow; `CLAUDE.md` imports it.
 This is `azizu06/portfolio-v3`, the current Next.js portfolio. Read `README.md`
-for the project map and only the source/data relevant to the requested change.
+for the project map. See [decisions](docs/INDEX.md) before changing projects or
+voice access and use the base [review checks](REVIEW.md) for those changes.
 
 ## Delivery and verification
 
