@@ -5,6 +5,7 @@ import ElectricBorder from "@/components/ElectricBorder";
 import FadeContent from "@/components/FadeContent";
 import GradientText from "@/components/GradientText";
 import { ExperienceBorderGlow } from "@/components/portfolio/experience-border-glow";
+import { ExperienceLoop } from "@/components/portfolio/experience-loop";
 import { PageShell } from "@/components/portfolio/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -164,14 +165,7 @@ export default function ExperiencePage() {
                               />
                             ) : null}
                             {experience.animatedImage ? (
-                              <Image
-                                src={experience.animatedImage}
-                                alt=""
-                                fill
-                                unoptimized
-                                sizes="(min-width: 1280px) 44vw, 100vw"
-                                className="object-contain object-center motion-reduce:hidden"
-                              />
+                              <ExperienceLoop src={experience.animatedImage} />
                             ) : null}
                           </div>
                           <CardContent className="grid grid-rows-[minmax(6rem,auto)_auto_minmax(10rem,auto)_minmax(7.5rem,auto)] gap-y-4 bg-navy/86 p-5 max-[359px]:grid-rows-[minmax(8.25rem,auto)_3rem_minmax(12.625rem,auto)_minmax(8.5625rem,auto)] sm:grid-rows-[minmax(5rem,auto)_auto_minmax(8.5rem,auto)_minmax(7rem,auto)] sm:gap-y-5 sm:p-8">
