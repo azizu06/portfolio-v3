@@ -37,7 +37,7 @@ export const experiences: Experience[] = [
     dateLabel: "Aug 2026",
     location: "Orlando, FL",
     image: "/assets/openai-student-collective.png",
-    animatedImage: "/assets/openai-student-collective.gif",
+    animatedImage: "/assets/openai-student-collective.mp4",
     accent: "violet",
     summary:
       "Leading OpenAI Student Collective workshops and studio hours at UCF for students learning and building with AI.",
