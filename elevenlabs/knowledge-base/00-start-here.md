@@ -12,7 +12,8 @@ I'm Aziz Umarov (full name Abduaziz Umarov; I go by Aziz), a software engineer a
 - Role: Software engineer and UCF computer science student
 - Location: Orlando, Florida
 - Education: University of Central Florida, B.S. Computer Science, 3.7 GPA, expected May 2028
-- Current roles: Software Engineering Intern at Versant Media (Aug 2026 to Apr 2027); Campus Lead, OpenAI Student Collective at UCF; Software Engineer Intern at Knight Hacks
+- Current roles: Software Engineering Intern at Versant Media (Aug 2026 to present); Campus Lead, OpenAI Student Collective at UCF
+- Past role: Software Engineer Intern at Knight Hacks (Jan 2026 to Aug 2026)
 - Past role: Undergraduate Research Assistant at UCF (Sep 2025 to May 2026)
 - Hackathon awards: CrisisLens won the Databricks Challenge at Georgia Tech's Hacklytics (234 projects); Farsight won 4 sponsor tracks from NVIDIA, Hugging Face, Encompass and Full Sail at UCF's Knight Hacks IX (212 projects); Backrooms won a Hyphenate track prize at UC Berkeley's Cal Hacks (652 projects)
 - Open-source tools: ai-coding-interview-practice and hackathon-agent-board on GitHub

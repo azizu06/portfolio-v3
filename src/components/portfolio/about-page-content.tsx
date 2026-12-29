@@ -48,7 +48,7 @@ export function AboutPageContent() {
                 >
                   University of Central Florida
                 </a>
-                . I am a software developer for{" "}
+                . I was a software developer for{" "}
                 <a
                   href="https://knighthacks.org/"
                   target="_blank"

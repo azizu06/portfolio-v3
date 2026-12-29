@@ -13,7 +13,7 @@ I'm pursuing a Bachelor of Science in Computer Science at the University of Cent
 
 ## Academic involvement
 
-Alongside coursework, I intern at Versant Media, develop software for Knight Hacks, and did undergraduate research at UCF from September 2025 to May 2026 (see the Experience document). That gives me applied experience beyond the classroom in both AI/ML research and production web development.
+Alongside coursework, I intern at Versant Media. I developed software for Knight Hacks and did undergraduate research at UCF from September 2025 to May 2026 (see the Experience document). That gives me applied experience beyond the classroom in both AI/ML research and production web development.
 
 ## Coursework
 

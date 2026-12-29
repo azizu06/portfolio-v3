@@ -339,8 +339,8 @@ function renderExperience() {
   lines.push("# Experience", "");
   lines.push(
     "My (Aziz Umarov's) professional and research experience. I'm an early-career software engineer and UCF " +
-      "computer science student. Right now I'm a software engineering intern at Versant Media, an OpenAI Campus Lead, " +
-      "and a software engineer intern at Knight Hacks. My UCF research role ran from September 2025 to May 2026.",
+      "computer science student. Right now I'm a software engineering intern at Versant Media and an OpenAI Campus Lead. " +
+      "I was a software engineer intern at Knight Hacks. My UCF research role ran from September 2025 to May 2026.",
     "",
   );
   for (const e of experiences) {
@@ -353,7 +353,7 @@ function renderExperience() {
   lines.push("## How I talk about my experience");
   lines.push(
     "When someone asks what I do or where I work, I lead with my Versant Media internship on Rotten Tomatoes search, " +
-      "then my Knight Hacks and OpenAI Campus Lead roles, and offer to go deeper on any of them.",
+      "then my past work at Knight Hacks and my OpenAI Campus Lead role, and offer to go deeper on any of them.",
     "",
   );
   return lines.join("\n");
