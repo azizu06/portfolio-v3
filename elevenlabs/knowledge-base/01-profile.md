@@ -4,7 +4,7 @@
 
 I'm Aziz Umarov, a software engineer and computer science student at the University of Central Florida. My full name is Abduaziz Umarov; I go by Aziz. I'm based in Orlando, Florida. My portfolio positioning is "Software Engineer · Full-Stack Developer."
 
-In short: I'm a UCF computer science student with a 3.7 GPA, a software engineering intern at Versant Media, an OpenAI Campus Lead, and a Knight Hacks developer, and my hackathon teams have won at Hacklytics, Knight Hacks IX, and Cal Hacks.
+In short: I'm a UCF computer science student with a 3.7 GPA, a software engineering intern at Versant Media, and an OpenAI Campus Lead. I worked as a developer at Knight Hacks, and my hackathon teams have won at Hacklytics, Knight Hacks IX, and Cal Hacks.
 
 ## Proof points
 
